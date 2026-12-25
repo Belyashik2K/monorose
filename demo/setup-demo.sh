@@ -2,13 +2,25 @@
 set -euo pipefail
 
 # Create demo user with Zsh as default shell (disposable local sandbox only)
-useradd -m -s /usr/bin/zsh -G sudo demo
+zsh_path="$(command -v zsh)"
+sudo_group=""
+if getent group sudo >/dev/null 2>&1; then
+    sudo_group="sudo"
+elif getent group wheel >/dev/null 2>&1; then
+    sudo_group="wheel"
+fi
+if [[ -n "$sudo_group" ]]; then
+    useradd -m -s "$zsh_path" -G "$sudo_group" demo
+else
+    useradd -m -s "$zsh_path" demo
+fi
 echo 'demo:demo' | chpasswd
+mkdir -p /etc/sudoers.d
 echo 'demo ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/demo
 chmod 0440 /etc/sudoers.d/demo
 
 # Configure root shell so `sudo -i` demonstrates red root highlighting
-chsh -s /usr/bin/zsh root
+chsh -s "$zsh_path" root || true
 cat > /root/.zshrc << 'EOF'
 # Root overrides can go here; defaults come from /etc/zsh/zshrc
 EOF

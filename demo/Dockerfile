@@ -1,53 +1,63 @@
 # syntax=docker/dockerfile:1
-FROM debian:trixie-slim
+ARG BASE_IMAGE=debian:trixie-slim
+FROM ${BASE_IMAGE}
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates \
-    locales \
-    openssh-server \
-    sudo \
-    zsh \
-    zsh-autosuggestions \
-    zsh-syntax-highlighting \
-    starship \
-    eza \
-    bat \
-    fd-find \
-    ripgrep \
-    fzf \
-    zoxide \
-    git \
-    git-delta \
-    btop \
-    duf \
-    tmux \
-    nano \
-    less \
-    procps \
-    iproute2 \
-    curl \
-    && sed -i 's/# en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen \
-    && locale-gen \
-    && rm -rf /var/lib/apt/lists/*
+# Install sandbox-only utilities (openssh, sudo, locales, basic CLI) per distro family
+RUN set -eux; \
+    if command -v apt-get >/dev/null 2>&1; then \
+        apt-get update && apt-get install -y --no-install-recommends \
+            ca-certificates \
+            locales \
+            openssh-server \
+            sudo \
+            tmux \
+            nano \
+            less \
+            procps \
+            iproute2 \
+            curl \
+        && sed -i 's/# en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen \
+        && locale-gen \
+        && rm -rf /var/lib/apt/lists/*; \
+    elif command -v pacman >/dev/null 2>&1; then \
+        pacman_args="-Sy --needed --noconfirm"; \
+        if pacman --disable-sandbox --version >/dev/null 2>&1; then \
+            pacman_args="--disable-sandbox ${pacman_args}"; \
+        fi; \
+        pacman ${pacman_args} \
+            ca-certificates \
+            openssh \
+            sudo \
+            tmux \
+            nano \
+            less \
+            procps-ng \
+            iproute2 \
+            curl; \
+        sed -i 's/#en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen || true; \
+        locale-gen || true; \
+    else \
+        echo "Unsupported base image" >&2; exit 1; \
+    fi
 
 ENV LANG=en_US.UTF-8 \
     LC_ALL=en_US.UTF-8
 
-# Install system-wide monorose configs directly from config/
-COPY config/starship.toml /etc/starship.toml
-COPY config/zshrc /etc/zsh/zshrc
-COPY config/gitconfig /etc/gitconfig
-COPY config/bin/monorose-banner /usr/local/bin/monorose-banner
+# Install monorose system-wide using the real installer
+COPY install.sh /tmp/monorose-src/install.sh
+COPY config /tmp/monorose-src/config
 COPY demo/setup-demo.sh /usr/local/sbin/setup-demo.sh
 
-RUN chmod 0755 /usr/local/bin/monorose-banner /usr/local/sbin/setup-demo.sh \
+RUN chmod 0755 /tmp/monorose-src/install.sh /usr/local/sbin/setup-demo.sh \
+    && /tmp/monorose-src/install.sh --system --source /tmp/monorose-src \
     && /usr/local/sbin/setup-demo.sh \
-    && rm -f /usr/local/sbin/setup-demo.sh
+    && rm -rf /tmp/monorose-src /usr/local/sbin/setup-demo.sh
 
 # Local sandbox SSH config (bound only to 127.0.0.1 via demo/compose.yaml)
-RUN mkdir -p /run/sshd \
+RUN mkdir -p /run/sshd /etc/ssh/sshd_config.d \
+    && ssh-keygen -A \
     && printf '%s\n' \
         'PasswordAuthentication yes' \
         'KbdInteractiveAuthentication no' \

@@ -1,14 +1,45 @@
 name: monorose-demo
 
+x-demo-common: &demo-common
+  init: true
+  tty: true
+  stdin_open: true
+  working_dir: /home/demo/projects/demo-app
+  environment:
+    TERM: xterm-256color
+    COLORTERM: truecolor
+    MONOROSE_BANNER: always
+
 services:
-  shell:
+  debian:
+    <<: *demo-common
     build:
       context: ..
       dockerfile: demo/Dockerfile
-    hostname: monorose-demo
-    init: true
+      args:
+        BASE_IMAGE: ${DEBIAN_IMAGE:-debian:trixie-slim}
+    hostname: monorose-debian
     ports:
       - "127.0.0.1:2222:22"
-    environment:
-      TERM: xterm-256color
-      COLORTERM: truecolor
+
+  ubuntu:
+    <<: *demo-common
+    build:
+      context: ..
+      dockerfile: demo/Dockerfile
+      args:
+        BASE_IMAGE: ${UBUNTU_IMAGE:-ubuntu:24.04}
+    hostname: monorose-ubuntu
+    ports:
+      - "127.0.0.1:2223:22"
+
+  arch:
+    <<: *demo-common
+    build:
+      context: ..
+      dockerfile: demo/Dockerfile
+      args:
+        BASE_IMAGE: ${ARCH_IMAGE:-menci/archlinuxarm:latest}
+    hostname: monorose-arch
+    ports:
+      - "127.0.0.1:2224:22"

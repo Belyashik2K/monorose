@@ -13,13 +13,10 @@ $git_status\
 $python\
 $cmd_duration\
 $status\
-$fill\
-$time\
 $line_break\
 [╰─](#3a3a37)$character"""
 
-[fill]
-symbol = " "
+right_format = """$time"""
 
 [env_var.MONOROSE_BADGE]
 style = "bold #f5849a"
@@ -84,7 +81,7 @@ format = " [·](#47453f) [$symbol$status]($style)"
 disabled = false
 time_format = "%H:%M"
 style = "#5e5b55"
-format = " [$time]($style)"
+format = "[$time]($style)"
 
 [line_break]
 disabled = false

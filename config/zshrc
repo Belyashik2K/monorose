@@ -8,9 +8,12 @@ export PAGER="${PAGER:-less -FRX}"
 export VIRTUAL_ENV_DISABLE_PROMPT=1
 export BAT_THEME="${BAT_THEME:-TwoDark}"
 
-# Ensure Homebrew binaries are on PATH on macOS if installed
+# Ensure Homebrew and user-local binaries are on PATH if present
 if [[ -d /opt/homebrew/bin ]] && (( ! ${path[(Ie)/opt/homebrew/bin]} )); then
     path=(/opt/homebrew/bin /opt/homebrew/sbin $path)
+fi
+if [[ -d "${HOME}/.local/bin" ]] && (( ! ${path[(Ie)${HOME}/.local/bin]} )); then
+    path=("${HOME}/.local/bin" $path)
 fi
 
 # Resolve Starship config (user-level takes precedence over system-wide)

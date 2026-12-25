@@ -1,0 +1,109 @@
+version: "3"
+
+vars:
+  COMPOSE: docker compose -f demo/compose.yaml
+  ARCH_IMAGE:
+    sh: 'if [ "$(uname -m)" = "arm64" ] || [ "$(uname -m)" = "aarch64" ]; then echo menci/archlinuxarm:latest; else echo archlinux:latest; fi'
+
+tasks:
+  demo:debian:
+    desc: Open interactive Debian 13 demo shell
+    interactive: true
+    cmds:
+      - "{{.COMPOSE}} build debian"
+      - "{{.COMPOSE}} run --rm -u demo debian zsh -l"
+
+  demo:debian12:
+    desc: Open interactive Debian 12 demo shell
+    interactive: true
+    env:
+      DEBIAN_IMAGE: debian:12-slim
+    cmds:
+      - "{{.COMPOSE}} build debian"
+      - "{{.COMPOSE}} run --rm -u demo debian zsh -l"
+
+  demo:ubuntu:
+    desc: Open interactive Ubuntu 24.04 demo shell
+    interactive: true
+    cmds:
+      - "{{.COMPOSE}} build ubuntu"
+      - "{{.COMPOSE}} run --rm -u demo ubuntu zsh -l"
+
+  demo:ubuntu22:
+    desc: Open interactive Ubuntu 22.04 demo shell
+    interactive: true
+    env:
+      UBUNTU_IMAGE: ubuntu:22.04
+    cmds:
+      - "{{.COMPOSE}} build ubuntu"
+      - "{{.COMPOSE}} run --rm -u demo ubuntu zsh -l"
+
+  demo:ubuntu26:
+    desc: Open interactive Ubuntu 26.04 demo shell
+    interactive: true
+    env:
+      UBUNTU_IMAGE: ubuntu:26.04
+    cmds:
+      - "{{.COMPOSE}} build ubuntu"
+      - "{{.COMPOSE}} run --rm -u demo ubuntu zsh -l"
+
+  demo:arch:
+    desc: Open interactive Arch Linux demo shell
+    interactive: true
+    env:
+      ARCH_IMAGE: "{{.ARCH_IMAGE}}"
+    cmds:
+      - "{{.COMPOSE}} build arch"
+      - "{{.COMPOSE}} run --rm -u demo arch zsh -l"
+
+  demo:up:
+    desc: Start persistent SSH demo containers (debian:2222, ubuntu:2223, arch:2224)
+    env:
+      ARCH_IMAGE: "{{.ARCH_IMAGE}}"
+    cmds:
+      - "{{.COMPOSE}} up -d --build"
+
+  demo:down:
+    desc: Stop and remove demo containers
+    cmds:
+      - "{{.COMPOSE}} down"
+
+  test:
+    desc: Run full automated installer test suite (local + all Docker distros)
+    cmds:
+      - ./tests/test-install.sh all
+
+  test:local:
+    desc: Run local isolated-HOME installer tests
+    cmds:
+      - ./tests/test-install.sh local
+
+  test:debian12:
+    desc: Run installer Docker tests on Debian 12
+    cmds:
+      - ./tests/test-install.sh debian12
+
+  test:debian13:
+    desc: Run installer Docker tests on Debian 13
+    cmds:
+      - ./tests/test-install.sh debian13
+
+  test:ubuntu22:
+    desc: Run installer Docker tests on Ubuntu 22.04
+    cmds:
+      - ./tests/test-install.sh ubuntu22
+
+  test:ubuntu24:
+    desc: Run installer Docker tests on Ubuntu 24.04
+    cmds:
+      - ./tests/test-install.sh ubuntu24
+
+  test:ubuntu26:
+    desc: Run installer Docker tests on Ubuntu 26.04
+    cmds:
+      - ./tests/test-install.sh ubuntu26
+
+  test:arch:
+    desc: Run installer Docker tests on Arch Linux
+    cmds:
+      - ./tests/test-install.sh arch

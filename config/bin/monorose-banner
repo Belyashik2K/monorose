@@ -119,7 +119,8 @@ fi
 
 ARCH="$(dpkg --print-architecture 2>/dev/null || uname -m 2>/dev/null || echo unknown)"
 KERNEL="$(uname -r 2>/dev/null || echo unknown)"
-HOST_NAME="$(hostname -s 2>/dev/null || hostname 2>/dev/null || echo localhost)"
+HOST_NAME="$(hostname -s 2>/dev/null || hostname 2>/dev/null || uname -n 2>/dev/null || echo localhost)"
+HOST_NAME="${HOST_NAME%%.*}"
 
 detect_os_label() {
     case "$OS_UNAME" in
@@ -436,6 +437,52 @@ detect_alerts() {
     printf '%s' "$alerts"
 }
 
+make_bar() {
+    local pct="$1" warn_at="${2:-85}" width="${3:-10}"
+    local filled=$(( (pct * width + 50) / 100 ))
+    (( filled > width )) && filled="$width"
+    (( filled < 0 )) && filled=0
+    local empty=$(( width - filled ))
+    local color="$A"
+    (( pct >= warn_at )) && color="$ERR"
+
+    local f_str="" e_str="" i
+    for ((i = 0; i < filled; i++)); do f_str+="━"; done
+    for ((i = 0; i < empty; i++)); do e_str+="─"; done
+    printf '%s%s%s%s%s' "$color" "$f_str" "$RULE" "$e_str" "$R"
+}
+
+detect_term_cols() {
+    local cols="${COLUMNS:-}"
+    if [[ -z "$cols" && -t 1 ]] && command -v tput >/dev/null 2>&1; then
+        cols="$(tput cols 2>/dev/null || true)"
+    fi
+    if [[ ! "$cols" =~ ^[0-9]+$ ]]; then
+        cols=80
+    fi
+    printf '%s' "$cols"
+}
+
+c3=$'\033[38;2;198;92;118m'
+c4=$'\033[38;2;233;138;156m'
+c5=$'\033[38;2;255;182;191m'
+c6=$'\033[38;2;255;224;215m'
+cb=$'\033[38;2;80;101;75m'
+cc=$'\033[38;2;121;136;98m'
+cd=$'\033[38;2;172;180;134m'
+
+dots=(
+    "             ${cc}⡠⢲⠇        ${R}"
+    "          ${c3}⢀${c5}⣴⠾⠿${c3}⣻⡿⠿${c4}⢶${c5}⣶⠶⣦${c3}⡀  ${R}"
+    "         ${c3}⣰${c5}⠟${c3}⡡⣖${c4}⡭⠶⢚⣉⣛⡚⠿⣮${c3}⡙⢦ ${R}"
+    "${cc}⢀⣤⠴⠖⠛⠛${cb}⡝${cc}⠉${c3}⣽⡣${c4}⣪⠞⡡⢒${c5}⠝⢛⣋⣙⠻⣗${c4}⠼⣷${c3}⡸⡇${R}"
+    "  ${cc}⣠⡶⢚⡿⢳${c3}⢸${cb}⢁${c4}⡼⢁⡞${c5}⡴⢡⠞⢉⢄⠉⡇⢸${c4}⢰⡇⣇${c3}⢷${R}"
+    " ${cc}⣰⠫${cb}⣠⣋⣤${cc}⡼${c3}⢸${cb}⣽${c4}⡇⢸${c5}⢸⡁⢸ ⠳⠤⠞⢁⡼${c4}⠈⢸⠎${c3}⡾${R}"
+    "${cc}⢠${cd}⣧⣞${cc}⡥⠴⠋ ${cb}⡷${c3}⠻⣧${c5}⣼⣄⢧⡈⠳⠤${c4}⠴⣖${c5}⣋${c4}⠤⠒${c5}⣡⠾⠃${R}"
+    "${cc}⠘⠋⠁   ${cb}⢸  ${c3}⠈⠙${c5}⠛⢯⡙⠉⠓⠦⣤⣤⠶⠛⠁  ${R}"
+    "            ${c3}⠈${c5}⢷⣴${c3}⡶${c5}⠟⠁      ${R}"
+)
+
 badge="$(detect_badge)"
 os_label="$(detect_os_label)"
 up_str="$(detect_uptime)"
@@ -455,40 +502,34 @@ mem_pct_color="$MUTED"
 disk_pct_color="$MUTED"
 [[ "$DISK_PCT" -ge 85 ]] && disk_pct_color="$ERR"
 
-printf '\n'
-printf "  ${A}│${R} ${AB}%s${R}  ${INKB}%s${R} ${RULE}·${R} ${MUTED}%s %s${R}\n" \
-    "$badge" "$HOST_NAME" "$os_label" "$ARCH"
+mem_bar="$(make_bar "$MEM_PCT" 90 10)"
+disk_bar="$(make_bar "$DISK_PCT" 85 10)"
+
+INFO_ROWS=()
+INFO_ROWS+=("${AB}${badge}${R}  ${INKB}${HOST_NAME}${R} ${RULE}·${R} ${MUTED}${os_label} ${ARCH}${R}")
 
 if [[ -n "$cpu_temp" ]]; then
-    printf "  ${A}│${R} ${FAINT}%-7s${R} ${INK}kernel %s${R} ${RULE}·${R} ${INK}up %s${R} ${RULE}·${R} ${INK}load %s${R} ${RULE}·${R} ${MUTED}%s${R}\n" \
-        "system" "$KERNEL" "$up_str" "$load_str" "$cpu_temp"
+    INFO_ROWS+=("${FAINT}󰒋 system ${R} ${INK}kernel ${KERNEL}${R} ${RULE}·${R} ${INK}up ${up_str}${R} ${RULE}·${R} ${INK}load ${load_str}${R} ${RULE}·${R} ${MUTED}${cpu_temp}${R}")
 else
-    printf "  ${A}│${R} ${FAINT}%-7s${R} ${INK}kernel %s${R} ${RULE}·${R} ${INK}up %s${R} ${RULE}·${R} ${INK}load %s${R}\n" \
-        "system" "$KERNEL" "$up_str" "$load_str"
+    INFO_ROWS+=("${FAINT}󰒋 system ${R} ${INK}kernel ${KERNEL}${R} ${RULE}·${R} ${INK}up ${up_str}${R} ${RULE}·${R} ${INK}load ${load_str}${R}")
 fi
 
 if [[ -n "$SWAP_TEXT" ]]; then
-    printf "  ${A}│${R} ${FAINT}%-7s${R} ${INK}%s${R} ${mem_pct_color}(%s%%)${R} ${RULE}·${R} ${FAINT}swap${R} ${MUTED}%s${R}\n" \
-        "memory" "$MEM_TEXT" "$MEM_PCT" "$SWAP_TEXT"
+    INFO_ROWS+=("${FAINT}󰍛 memory ${R} ${mem_bar} ${mem_pct_color}${MEM_PCT}%${R}  ${INK}${MEM_TEXT}${R} ${RULE}·${R} ${FAINT}swap${R} ${MUTED}${SWAP_TEXT}${R}")
 else
-    printf "  ${A}│${R} ${FAINT}%-7s${R} ${INK}%s${R} ${mem_pct_color}(%s%%)${R}\n" \
-        "memory" "$MEM_TEXT" "$MEM_PCT"
+    INFO_ROWS+=("${FAINT}󰍛 memory ${R} ${mem_bar} ${mem_pct_color}${MEM_PCT}%${R}  ${INK}${MEM_TEXT}${R}")
 fi
 
-printf "  ${A}│${R} ${FAINT}%-7s${R} ${INK}%s${R} ${disk_pct_color}(%s%%)${R}\n" \
-    "disk /" "$DISK_TEXT" "$DISK_PCT"
+INFO_ROWS+=("${FAINT}󰋊 disk / ${R} ${disk_bar} ${disk_pct_color}${DISK_PCT}%${R}  ${INK}${DISK_TEXT}${R}")
 
 if [[ "$ssh_cnt" -gt 0 ]]; then
-    printf "  ${A}│${R} ${FAINT}%-7s${R} ${INK}%s${R} ${RULE}·${R} ${MUTED}%s ssh${R}\n" \
-        "net" "$ip_addr" "$ssh_cnt"
+    INFO_ROWS+=("${FAINT}󰩟 net    ${R} ${INK}${ip_addr}${R} ${RULE}·${R} ${MUTED}${ssh_cnt} ssh${R}")
 else
-    printf "  ${A}│${R} ${FAINT}%-7s${R} ${INK}%s${R}\n" \
-        "net" "$ip_addr"
+    INFO_ROWS+=("${FAINT}󰩟 net    ${R} ${INK}${ip_addr}${R}")
 fi
 
 if [[ -n "$last_str" ]]; then
-    printf "  ${A}│${R} ${FAINT}%-7s${R} ${MUTED}%s${R}\n" \
-        "last" "$last_str"
+    INFO_ROWS+=("${FAINT}󰥔 last   ${R} ${MUTED}${last_str}${R}")
 fi
 
 if [[ -n "$docker_raw" ]]; then
@@ -496,16 +537,46 @@ if [[ -n "$docker_raw" ]]; then
     docker_stop=""
     IFS='|' read -r docker_run docker_stop <<< "$docker_raw"
     if [[ -n "$docker_stop" ]]; then
-        printf "  ${A}│${R} ${FAINT}%-7s${R} ${INK}%s${R} ${RULE}·${R} ${MUTED}%s${R}\n" \
-            "docker" "$docker_run" "$docker_stop"
+        INFO_ROWS+=("${FAINT}󰡨 docker ${R} ${INK}${docker_run}${R} ${RULE}·${R} ${MUTED}${docker_stop}${R}")
     else
-        printf "  ${A}│${R} ${FAINT}%-7s${R} ${INK}%s${R}\n" \
-            "docker" "$docker_run"
+        INFO_ROWS+=("${FAINT}󰡨 docker ${R} ${INK}${docker_run}${R}")
     fi
 fi
 
 if [[ -n "$alerts_str" ]]; then
-    printf "  ${A}│${R} ${FAINT}%-7s${R} ${ERR}%s${R}\n" \
-        "alerts" "$alerts_str"
+    INFO_ROWS+=("${FAINT}󰀪 alerts ${R} ${ERR}${alerts_str}${R}")
+fi
+
+term_cols="$(detect_term_cols)"
+printf '\n'
+if [[ "$term_cols" -lt 78 ]]; then
+    for line in "${INFO_ROWS[@]}"; do
+        printf "  ${A}│${R} %s\n" "$line"
+    done
+else
+    rose_cnt="${#dots[@]}"
+    info_cnt="${#INFO_ROWS[@]}"
+    total_rows="$rose_cnt"
+    (( info_cnt > total_rows )) && total_rows="$info_cnt"
+    info_offset=0
+    if (( info_cnt < rose_cnt )); then
+        info_offset=$(( (rose_cnt - info_cnt) / 2 ))
+    fi
+
+    blank_left="                        "
+    for ((i = 0; i < total_rows; i++)); do
+        left="$blank_left"
+        (( i < rose_cnt )) && left="${dots[$i]}"
+        right=""
+        info_idx=$(( i - info_offset ))
+        if (( info_idx >= 0 && info_idx < info_cnt )); then
+            right="${INFO_ROWS[$info_idx]}"
+        fi
+        if [[ -n "$right" ]]; then
+            printf '  %s   %s\n' "$left" "$right"
+        else
+            printf '  %s\n' "$left"
+        fi
+    done
 fi
 printf '\n'
