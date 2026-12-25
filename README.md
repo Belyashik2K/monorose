@@ -5,7 +5,8 @@
 **Warm-monochrome terminal environment with a single pastel-rose accent (`#f5849a`) for macOS and Linux.**
 
 [![CI](https://github.com/Belyashik2K/monorose/actions/workflows/ci.yml/badge.svg)](https://github.com/Belyashik2K/monorose/actions/workflows/ci.yml)
-![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20WSL2-222220?labelColor=171716&color=f5849a)
+[![Release](https://img.shields.io/github/v/release/Belyashik2K/monorose?label=release&labelColor=171716&color=f5849a)](https://github.com/Belyashik2K/monorose/releases/latest)
+![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20WSL2-222220?labelColor=171716&color=a8a8a2)
 ![Shell](https://img.shields.io/badge/shell-Zsh%20%2B%20Starship-222220?labelColor=171716&color=a8a8a2)
 [![License: MIT](https://img.shields.io/badge/license-MIT-222220?labelColor=171716&color=a8a8a2)](LICENSE)
 
