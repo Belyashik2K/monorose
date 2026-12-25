@@ -152,6 +152,14 @@ run_docker_distro_test() {
         user_hex=$(su - testuser -c '\''zsh -ic "printf \"%s\" \"\$MONOROSE_BADGE\""'\'' | od -An -tx1 | tr -d " \n")
         [[ "$user_hex" == "$EXPECTED_HEX" ]] || { echo "user badge hex mismatch: got $user_hex, want $EXPECTED_HEX"; exit 1; }
 
+        # 5b. Verify existing SUDO_USER without .zshrc gets both .zshrc and .hushlogin (no zsh-newuser-install wizard)
+        useradd -m -s /bin/bash existinguser
+        rm -f /home/existinguser/.zshrc /home/existinguser/.hushlogin
+        SUDO_USER=existinguser /src/install.sh --system --offline --source /src
+        [[ -f /home/existinguser/.zshrc ]] || { echo "SUDO_USER missing .zshrc"; exit 1; }
+        [[ -f /home/existinguser/.hushlogin ]] || { echo "SUDO_USER missing .hushlogin"; exit 1; }
+        [[ "$(stat -c %U /home/existinguser/.zshrc)" == "existinguser" ]] || { echo "wrong owner on SUDO_USER .zshrc"; exit 1; }
+
         # 6. Run --user --offline --mark inside regular user + repeat run for idempotency
         su - testuser -c '\''/src/install.sh --user --offline --source /src --mark custom-u'\''
         su - testuser -c '\''/src/install.sh --user --offline --source /src --mark custom-u'\''

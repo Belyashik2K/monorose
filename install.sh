@@ -624,6 +624,24 @@ install_configs_system() {
         fi
     fi
 
+    local sudo_home=""
+    if [[ -n "${SUDO_USER:-}" && "${SUDO_USER}" != "root" ]]; then
+        sudo_home="$(getent passwd "$SUDO_USER" 2>/dev/null | cut -d: -f6 || true)"
+        if [[ -n "$sudo_home" && -d "$sudo_home" && ! -f "${sudo_home}/.zshrc" ]]; then
+            log "Creating ${sudo_home}/.zshrc for ${SUDO_USER} (prevents zsh-newuser-install wizard)"
+            if [[ "$DRY_RUN" -eq 1 ]]; then
+                printf '[dry-run] create %s/.zshrc\n' "$sudo_home"
+            else
+                local tmp_sudo_zshrc
+                tmp_sudo_zshrc="$(mktemp)"
+                printf '# User overrides can go here; defaults come from /etc/zsh/zshrc\n' > "$tmp_sudo_zshrc"
+                run_root install -m 0644 "$tmp_sudo_zshrc" "${sudo_home}/.zshrc"
+                run_root chown "${SUDO_USER}:" "${sudo_home}/.zshrc" 2>/dev/null || true
+                rm -f "$tmp_sudo_zshrc"
+            fi
+        fi
+    fi
+
     if [[ "$MARK_SET" -eq 1 ]]; then
         log "Writing host mark to /etc/monorose-mark"
         if [[ "$DRY_RUN" -eq 1 ]]; then
@@ -640,13 +658,9 @@ install_configs_system() {
     if [[ "$KEEP_MOTD" -eq 0 ]]; then
         [[ -e /etc/skel/.hushlogin ]] || run_root touch /etc/skel/.hushlogin
         [[ -e /root/.hushlogin ]] || run_root touch /root/.hushlogin
-        if [[ -n "${SUDO_USER:-}" && "${SUDO_USER}" != "root" ]]; then
-            local sudo_home=""
-            sudo_home="$(getent passwd "$SUDO_USER" 2>/dev/null | cut -d: -f6 || true)"
-            if [[ -n "$sudo_home" && -d "$sudo_home" && ! -e "${sudo_home}/.hushlogin" ]]; then
-                run_root touch "${sudo_home}/.hushlogin"
-                run_root chown "${SUDO_USER}:" "${sudo_home}/.hushlogin" 2>/dev/null || true
-            fi
+        if [[ -n "$sudo_home" && -d "$sudo_home" && ! -e "${sudo_home}/.hushlogin" ]]; then
+            run_root touch "${sudo_home}/.hushlogin"
+            run_root chown "${SUDO_USER}:" "${sudo_home}/.hushlogin" 2>/dev/null || true
         fi
     fi
 }
