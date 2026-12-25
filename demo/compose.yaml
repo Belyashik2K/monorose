@@ -1,0 +1,14 @@
+name: monorose-demo
+
+services:
+  shell:
+    build:
+      context: ..
+      dockerfile: demo/Dockerfile
+    hostname: monorose-demo
+    init: true
+    ports:
+      - "127.0.0.1:2222:22"
+    environment:
+      TERM: xterm-256color
+      COLORTERM: truecolor

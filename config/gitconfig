@@ -1,0 +1,30 @@
+[core]
+    pager = delta
+
+[interactive]
+    diffFilter = delta --color-only
+
+[delta]
+    navigate = true
+    dark = true
+    line-numbers = true
+    syntax-theme = TwoDark
+    file-style = "#f2f2ee" bold
+    file-decoration-style = "#2b2b29" ul
+    hunk-header-style = "#7a7a73"
+    hunk-header-decoration-style = "#2b2b29" box
+    line-numbers-left-style = "#5e5b55"
+    line-numbers-right-style = "#5e5b55"
+    line-numbers-zero-style = "#5e5b55"
+    line-numbers-minus-style = "#e54856"
+    line-numbers-plus-style = "#9be15d"
+    minus-style = syntax "#2a1619"
+    minus-emph-style = syntax "#4a1f25"
+    plus-style = syntax "#182414"
+    plus-emph-style = syntax "#273e1f"
+
+[merge]
+    conflictstyle = zdiff3
+
+[diff]
+    colorMoved = default

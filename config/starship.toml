@@ -1,0 +1,94 @@
+# monorose · Warm monochrome + pastel rose (#f5849a) accent
+"$schema" = 'https://starship.rs/config-schema.json'
+
+format = """
+[╭─](#3a3a37) \
+${env_var.MONOROSE_MARK}\
+$username\
+$hostname\
+[ · ](#47453f)\
+$directory\
+$git_branch\
+$git_status\
+$python\
+$cmd_duration\
+$status\
+$fill\
+$time\
+$line_break\
+[╰─](#3a3a37)$character"""
+
+[fill]
+symbol = " "
+
+[env_var.MONOROSE_MARK]
+style = "bold #f5849a"
+format = "[$env_value]($style) "
+
+[username]
+show_always = true
+style_user = "#a8a8a2"
+style_root = "bold #ff6b6b"
+format = "[$user]($style)"
+
+[hostname]
+ssh_only = false
+style = "#7a7a73"
+format = "[@$hostname]($style)"
+
+[directory]
+style = "bold #f2f2ee"
+truncation_length = 5
+truncate_to_repo = false
+truncation_symbol = "…/"
+format = "[$path]($style)"
+
+[git_branch]
+symbol = ""
+style = "#a8a8a2"
+format = " [·](#47453f) [$branch]($style)"
+
+[git_status]
+style = "bold #f5849a"
+format = "([$all_status$ahead_behind]($style))"
+modified = " ~${count}"
+untracked = " ?${count}"
+staged = " +${count}"
+deleted = " -${count}"
+renamed = " »${count}"
+conflicted = " !${count}"
+stashed = " *${count}"
+ahead = " ↑${count}"
+behind = " ↓${count}"
+diverged = " ↑${ahead_count}↓${behind_count}"
+
+[python]
+detect_extensions = []
+detect_files = []
+detect_folders = []
+style = "#a8a8a2"
+format = " [·](#47453f) [($virtualenv)]($style)"
+
+[cmd_duration]
+min_time = 2000
+style = "#7a7a73"
+format = " [·](#47453f) [$duration]($style)"
+
+[status]
+disabled = false
+symbol = "✗ "
+style = "bold #ff6b6b"
+format = " [·](#47453f) [$symbol$status]($style)"
+
+[time]
+disabled = false
+time_format = "%H:%M"
+style = "#5e5b55"
+format = " [$time]($style)"
+
+[line_break]
+disabled = false
+
+[character]
+success_symbol = "[❯](bold #f5849a)"
+error_symbol = "[❯](bold #ff6b6b)"

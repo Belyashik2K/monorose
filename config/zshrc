@@ -1,0 +1,121 @@
+# Zsh configuration for monorose
+
+[[ -o interactive ]] || return
+
+export LANG="${LANG:-en_US.UTF-8}"
+export EDITOR="nano"
+export PAGER="less -FRX"
+export STARSHIP_CONFIG="/etc/starship.toml"
+export VIRTUAL_ENV_DISABLE_PROMPT=1
+export BAT_THEME="TwoDark"
+
+# Optional host mark override (via MONOROSE_MARK or /etc/monorose-mark)
+if [[ -z "${MONOROSE_MARK:-}" && -r /etc/monorose-mark ]]; then
+    export MONOROSE_MARK="$(< /etc/monorose-mark)"
+fi
+
+# History
+HISTFILE="${HOME}/.zsh_history"
+HISTSIZE=50000
+SAVEHIST=50000
+setopt APPEND_HISTORY
+setopt SHARE_HISTORY
+setopt HIST_IGNORE_DUPS
+setopt HIST_IGNORE_ALL_DUPS
+setopt HIST_IGNORE_SPACE
+setopt HIST_REDUCE_BLANKS
+setopt AUTO_CD
+
+# Completion menu with arrows & case-insensitive match
+autoload -Uz compinit
+compinit -d "${HOME}/.zcompdump"
+zstyle ':completion:*' menu select
+zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}' 'r:|=*' 'l:|=* r:|=*'
+setopt COMPLETE_IN_WORD
+
+# Key bindings (Emacs mode + Termius/PyCharm/macOS sequences)
+bindkey -e
+bindkey '^[[H' beginning-of-line
+bindkey '^[[F' end-of-line
+bindkey '^[[1~' beginning-of-line
+bindkey '^[[4~' end-of-line
+bindkey '^[[3~' delete-char
+bindkey '^[[1;5C' forward-word
+bindkey '^[[1;5D' backward-word
+bindkey '^[[1;3C' forward-word
+bindkey '^[[1;3D' backward-word
+
+autoload -Uz up-line-or-beginning-search down-line-or-beginning-search
+zle -N up-line-or-beginning-search
+zle -N down-line-or-beginning-search
+bindkey '^[[A' up-line-or-beginning-search
+bindkey '^[[B' down-line-or-beginning-search
+bindkey '^[OA' up-line-or-beginning-search
+bindkey '^[OB' down-line-or-beginning-search
+
+# Calm monochrome fzf with pastel rose accent (#f5849a)
+export FZF_DEFAULT_OPTS="--height=42% --layout=reverse --border=rounded --pointer=❯ --prompt='❯ ' --color=bg:#0e0e0e,bg+:#222220,fg:#a8a8a2,fg+:#f2f2ee,hl:#f5849a,hl+:#f5849a,border:#2b2b29,info:#7a7a73,prompt:#f5849a,pointer:#f5849a,marker:#f5849a,spinner:#f5849a,header:#7a7a73"
+
+# Calm monochrome eza (warm white dirs, muted metadata, #f5849a accent for git/exec/symlinks)
+export EZA_COLORS="reset:di=1;38;2;242;242;238:fi=38;2;205;205;198:ln=38;2;245;132;154:ex=38;2;245;132;154:ur=38;2;122;122;115:uw=38;2;122;122;115:ux=38;2;168;168;162:ue=38;2;168;168;162:gr=38;2;94;91;85:gw=38;2;94;91;85:gx=38;2;94;91;85:tr=38;2;94;91;85:tw=38;2;94;91;85:tx=38;2;94;91;85:uu=38;2;122;122;115:gu=38;2;94;91;85:sn=38;2;168;168;162:sb=38;2;122;122;115:da=38;2;122;122;115:ga=38;2;155;225;93:gm=38;2;245;132;154:gd=38;2;229;72;86:gv=38;2;245;132;154:gt=38;2;122;122;115:gi=38;2;94;91;85:xx=38;2;71;69;63"
+
+# Calm syntax highlighting
+typeset -gA ZSH_HIGHLIGHT_STYLES
+ZSH_HIGHLIGHT_STYLES[default]='fg=#e7e7e2'
+ZSH_HIGHLIGHT_STYLES[unknown-token]='fg=#ff6b6b,bold'
+ZSH_HIGHLIGHT_STYLES[reserved-word]='fg=#f5849a'
+ZSH_HIGHLIGHT_STYLES[alias]='fg=#f2f2ee,bold'
+ZSH_HIGHLIGHT_STYLES[builtin]='fg=#f2f2ee,bold'
+ZSH_HIGHLIGHT_STYLES[function]='fg=#f2f2ee,bold'
+ZSH_HIGHLIGHT_STYLES[command]='fg=#f2f2ee,bold'
+ZSH_HIGHLIGHT_STYLES[precommand]='fg=#a8a8a2'
+ZSH_HIGHLIGHT_STYLES[commandseparator]='fg=#7a7a73'
+ZSH_HIGHLIGHT_STYLES[path]='fg=#d4d4ce'
+ZSH_HIGHLIGHT_STYLES[single-hyphen-option]='fg=#a8a8a2'
+ZSH_HIGHLIGHT_STYLES[double-hyphen-option]='fg=#a8a8a2'
+ZSH_HIGHLIGHT_STYLES[single-quoted-argument]='fg=#f5849a'
+ZSH_HIGHLIGHT_STYLES[double-quoted-argument]='fg=#f5849a'
+ZSH_HIGHLIGHT_STYLES[comment]='fg=#5e5b55'
+
+# Aliases
+alias ls='eza --icons=always --group-directories-first'
+alias ll='eza -la --icons=always --git --group-directories-first --no-permissions --time-style=relative'
+alias lla='eza -la --icons=always --git --group-directories-first'
+alias lt='eza --tree --level=2 --icons=always --group-directories-first'
+alias bat='batcat --paging=never --style=plain'
+alias fd='fdfind'
+alias ff='/usr/local/bin/monorose-banner'
+alias df='duf --hide special'
+alias gs='git status -sb'
+alias gd='git diff'
+alias gl='git log --oneline -n 10'
+
+# Smart cd (zoxide)
+if command -v zoxide >/dev/null 2>&1; then
+    eval "$(zoxide init zsh)"
+fi
+
+# Fuzzy history & file search (fzf Ctrl+R / Ctrl+T)
+if command -v fzf >/dev/null 2>&1; then
+    source <(fzf --zsh) 2>/dev/null || true
+fi
+
+# Starship prompt
+if command -v starship >/dev/null 2>&1; then
+    eval "$(starship init zsh)"
+fi
+
+# Plugins from Debian APT (syntax-highlighting MUST stay last)
+if [[ -r /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh ]]; then
+    ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=#5e5b55'
+    source /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh
+fi
+if [[ -r /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]]; then
+    source /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+fi
+
+# Minimal banner once on fresh login shell
+if [[ -o login && -t 1 && -z "${MONOROSE_BANNER_SHOWN:-}" && -x /usr/local/bin/monorose-banner ]]; then
+    export MONOROSE_BANNER_SHOWN=1
+    /usr/local/bin/monorose-banner
+fi

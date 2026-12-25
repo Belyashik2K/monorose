@@ -1,0 +1,38 @@
+#!/bin/bash
+set -euo pipefail
+
+A="\033[38;2;245;132;154m"
+AB="\033[1;38;2;245;132;154m"
+INK="\033[38;2;242;242;238m"
+INKB="\033[1;38;2;242;242;238m"
+MUTED="\033[38;2;168;168;162m"
+FAINT="\033[38;2;122;122;115m"
+RULE="\033[38;2;71;69;63m"
+R="\033[0m"
+
+badge="${MONOROSE_MARK:-}"
+if [[ -z "$badge" && -r /etc/monorose-mark ]]; then
+    badge=$(cat /etc/monorose-mark)
+fi
+badge="${badge:-mr}"
+
+os_name="linux"
+if [[ -r /etc/os-release ]]; then
+    # shellcheck disable=SC1091
+    . /etc/os-release
+    os_name="${ID:-linux} ${VERSION_ID:-}"
+fi
+arch=$(dpkg --print-architecture 2>/dev/null || uname -m)
+kernel=$(uname -r)
+mem=$(awk '/MemTotal/{t=$2} /MemAvailable/{a=$2} END{printf "%.0f MiB / %.1f GiB", (t-a)/1024, t/1048576}' /proc/meminfo 2>/dev/null || echo "n/a")
+ip_addr=$(hostname -I 2>/dev/null | awk '{print $1}')
+ip_addr="${ip_addr:-127.0.0.1}"
+
+inner_len=$(( ${#badge} + 2 ))
+border=$(printf '─%.0s' $(seq 1 "$inner_len"))
+
+printf '\n'
+printf "  ${A}┌%s┐${R}   ${INKB}%s${R} ${RULE}·${R} ${MUTED}%s %s${R}\n" "$border" "$(hostname)" "$os_name" "$arch"
+printf "  ${A}│${R} ${AB}%s${R} ${A}│${R}   ${FAINT}kernel${R}   ${INK}%s${R}\n" "$badge" "$kernel"
+printf "  ${A}└%s┘${R}   ${FAINT}memory${R}   ${INK}%s${R}   ${FAINT}ip${R} ${INK}%s${R}\n" "$border" "$mem" "$ip_addr"
+printf '\n'
