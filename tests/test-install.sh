@@ -85,7 +85,43 @@ run_local_user_tests() {
     rm -rf "$tmp_home2"
     pass "--keep-motd skips .hushlogin"
 
-    # 6. macOS rejects --system
+    # 6. Banner detects narrow vs wide PTY width even when COLUMNS is unset
+    if command -v python3 >/dev/null 2>&1; then
+        python3 - "${REPO_ROOT}/config/bin/monorose-banner" <<'PY'
+import fcntl, os, pty, struct, subprocess, sys, termios
+
+banner = sys.argv[1]
+
+def run_in_pty(cols):
+    master, slave = pty.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, cols, 0, 0))
+    env = {k: v for k, v in os.environ.items() if k != "COLUMNS"}
+    proc = subprocess.Popen([banner], stdin=slave, stdout=slave, stderr=slave, env=env, close_fds=True)
+    os.close(slave)
+    chunks = []
+    while True:
+        try:
+            data = os.read(master, 4096)
+            if not data:
+                break
+            chunks.append(data)
+        except OSError:
+            break
+    os.close(master)
+    rc = proc.wait()
+    assert rc == 0, f"banner exited with {rc}"
+    return b"".join(chunks).decode("utf-8", errors="replace")
+
+narrow = run_in_pty(71)
+assert "⡠⢲⠇" not in narrow and "│" in narrow, f"expected compact banner at 71 cols, got:\n{narrow}"
+
+wide = run_in_pty(120)
+assert "⡠⢲⠇" in wide and "│" not in wide, f"expected wide rose banner at 120 cols, got:\n{wide}"
+PY
+        pass "monorose-banner switches between compact (<100) and wide (>=100) layouts by PTY width"
+    fi
+
+    # 7. macOS rejects --system
     if [[ "$(uname -s)" == "Darwin" ]]; then
         if HOME="$tmp_home" bash "${REPO_ROOT}/install.sh" --system --offline >/dev/null 2>&1; then
             fail "macOS should reject --system"

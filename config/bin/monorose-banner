@@ -452,18 +452,27 @@ make_bar() {
     printf '%s%s%s%s%s' "$color" "$f_str" "$RULE" "$e_str" "$R"
 }
 
+# Sets global var: TERM_COLS
 detect_term_cols() {
     local cols="${COLUMNS:-}"
-    if [[ ! "$cols" =~ ^[0-9]+$ && -t 1 ]] && command -v stty >/dev/null 2>&1; then
-        cols="$(stty size 2>/dev/null | awk '{print $2}' || true)"
+    if [[ ! "$cols" =~ ^[1-9][0-9]*$ ]] && command -v stty >/dev/null 2>&1; then
+        if [[ -t 1 ]]; then
+            { cols="$(stty size <&3 2>/dev/null | awk '{print $2}' || true)"; } 3>&1
+        elif [[ -t 0 ]]; then
+            cols="$(stty size 2>/dev/null | awk '{print $2}' || true)"
+        elif [[ -t 2 ]]; then
+            { cols="$(stty size <&3 2>/dev/null | awk '{print $2}' || true)"; } 3>&2
+        fi
     fi
-    if [[ ! "$cols" =~ ^[0-9]+$ && -t 1 ]] && command -v tput >/dev/null 2>&1; then
-        cols="$(tput cols 2>/dev/null || true)"
+    if [[ ! "$cols" =~ ^[1-9][0-9]*$ ]] && command -v tput >/dev/null 2>&1; then
+        if [[ -t 1 || -t 0 || -t 2 ]]; then
+            cols="$(tput cols 2>/dev/null || true)"
+        fi
     fi
-    if [[ ! "$cols" =~ ^[0-9]+$ ]]; then
+    if [[ ! "$cols" =~ ^[1-9][0-9]*$ ]]; then
         cols=120
     fi
-    printf '%s' "$cols"
+    TERM_COLS="$cols"
 }
 
 c3=$'\033[38;2;198;92;118m'
@@ -551,9 +560,9 @@ if [[ -n "$alerts_str" ]]; then
     INFO_ROWS+=("${FAINT}󰀪 alerts ${R} ${ERR}${alerts_str}${R}")
 fi
 
-term_cols="$(detect_term_cols)"
+detect_term_cols
 printf '\n'
-if [[ "$term_cols" -lt 100 ]]; then
+if [[ "$TERM_COLS" -lt 100 ]]; then
     for line in "${INFO_ROWS[@]}"; do
         printf "  ${A}│${R} %s\n" "$line"
     done
