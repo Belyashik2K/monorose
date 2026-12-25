@@ -189,7 +189,7 @@ resolve_source_dir() {
     command -v curl >/dev/null 2>&1 || die "curl is required to download monorose configs"
     command -v tar >/dev/null 2>&1 || die "tar is required to extract monorose configs"
 
-    local url="https://github.com/${MONOROSE_REPO}/archive/refs/heads/${MONOROSE_REF}.tar.gz"
+    local url="https://github.com/${MONOROSE_REPO}/archive/${MONOROSE_REF}.tar.gz"
     if [[ "$DRY_RUN" -eq 1 ]]; then
         printf '[dry-run] download and extract %s\n' "$url"
         SOURCE_DIR="/tmp/monorose-dry-run"
