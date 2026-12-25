@@ -1,18 +1,65 @@
-# Zsh configuration for monorose
+# Cross-platform Zsh configuration for monorose (macOS & Linux)
 
 [[ -o interactive ]] || return
 
 export LANG="${LANG:-en_US.UTF-8}"
-export EDITOR="nano"
-export PAGER="less -FRX"
-export STARSHIP_CONFIG="/etc/starship.toml"
+export EDITOR="${EDITOR:-nano}"
+export PAGER="${PAGER:-less -FRX}"
 export VIRTUAL_ENV_DISABLE_PROMPT=1
-export BAT_THEME="TwoDark"
+export BAT_THEME="${BAT_THEME:-TwoDark}"
 
-# Optional host mark override (via MONOROSE_MARK or /etc/monorose-mark)
-if [[ -z "${MONOROSE_MARK:-}" && -r /etc/monorose-mark ]]; then
-    export MONOROSE_MARK="$(< /etc/monorose-mark)"
+# Ensure Homebrew binaries are on PATH on macOS if installed
+if [[ -d /opt/homebrew/bin ]] && (( ! ${path[(Ie)/opt/homebrew/bin]} )); then
+    path=(/opt/homebrew/bin /opt/homebrew/sbin $path)
 fi
+
+# Resolve Starship config (user-level takes precedence over system-wide)
+if [[ -z "${STARSHIP_CONFIG:-}" ]]; then
+    for _mr_cfg in \
+        "${XDG_CONFIG_HOME:-$HOME/.config}/monorose/starship.toml" \
+        "${XDG_CONFIG_HOME:-$HOME/.config}/starship.toml" \
+        /etc/starship.toml; do
+        if [[ -r "$_mr_cfg" ]]; then
+            export STARSHIP_CONFIG="$_mr_cfg"
+            break
+        fi
+    done
+    unset _mr_cfg
+fi
+
+# Resolve monorose-banner path
+_monorose_banner=""
+for _mr_bin in \
+    "${XDG_CONFIG_HOME:-$HOME/.config}/monorose/bin/monorose-banner" \
+    "${HOME}/.local/bin/monorose-banner" \
+    /usr/local/bin/monorose-banner \
+    /opt/homebrew/bin/monorose-banner; do
+    if [[ -x "$_mr_bin" ]]; then
+        _monorose_banner="$_mr_bin"
+        break
+    fi
+done
+if [[ -z "$_monorose_banner" ]] && command -v monorose-banner >/dev/null 2>&1; then
+    _monorose_banner="$(command -v monorose-banner)"
+fi
+unset _mr_bin
+
+# Precedence: MONOROSE_MARK env > ~/.config/monorose/mark > /etc/monorose-mark > OS icon > rodent fallback
+_MONOROSE_DEFAULT_BADGE=""
+if [[ -n "$_monorose_banner" ]]; then
+    _MONOROSE_DEFAULT_BADGE="$(MONOROSE_MARK= "$_monorose_banner" --badge 2>/dev/null || true)"
+fi
+: "${_MONOROSE_DEFAULT_BADGE:=󱌧}"
+
+_monorose_sync_badge() {
+    local _mr_mark="${MONOROSE_MARK:-}"
+    _mr_mark="${_mr_mark#"${_mr_mark%%[![:space:]]*}"}"
+    _mr_mark="${_mr_mark%"${_mr_mark##*[![:space:]]}"}"
+    export MONOROSE_BADGE="${_mr_mark:-$_MONOROSE_DEFAULT_BADGE}"
+}
+autoload -Uz add-zsh-hook
+add-zsh-hook precmd _monorose_sync_badge
+_monorose_sync_badge
 
 # History
 HISTFILE="${HOME}/.zsh_history"
@@ -33,7 +80,7 @@ zstyle ':completion:*' menu select
 zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}' 'r:|=*' 'l:|=* r:|=*'
 setopt COMPLETE_IN_WORD
 
-# Key bindings (Emacs mode + Termius/PyCharm/macOS sequences)
+# Key bindings (Emacs mode + common Linux/macOS/SSH terminal sequences)
 bindkey -e
 bindkey '^[[H' beginning-of-line
 bindkey '^[[F' end-of-line
@@ -77,15 +124,27 @@ ZSH_HIGHLIGHT_STYLES[single-quoted-argument]='fg=#f5849a'
 ZSH_HIGHLIGHT_STYLES[double-quoted-argument]='fg=#f5849a'
 ZSH_HIGHLIGHT_STYLES[comment]='fg=#5e5b55'
 
-# Aliases
-alias ls='eza --icons=always --group-directories-first'
-alias ll='eza -la --icons=always --git --group-directories-first --no-permissions --time-style=relative'
-alias lla='eza -la --icons=always --git --group-directories-first'
-alias lt='eza --tree --level=2 --icons=always --group-directories-first'
-alias bat='batcat --paging=never --style=plain'
-alias fd='fdfind'
-alias ff='/usr/local/bin/monorose-banner'
-alias df='duf --hide special'
+# Aliases (guarded by tool availability for macOS & Linux)
+if command -v eza >/dev/null 2>&1; then
+    alias ls='eza --icons=always --group-directories-first'
+    alias ll='eza -la --icons=always --git --group-directories-first --no-permissions --time-style=relative'
+    alias lla='eza -la --icons=always --git --group-directories-first'
+    alias lt='eza --tree --level=2 --icons=always --group-directories-first'
+fi
+if command -v bat >/dev/null 2>&1; then
+    alias bat='bat --paging=never --style=plain'
+elif command -v batcat >/dev/null 2>&1; then
+    alias bat='batcat --paging=never --style=plain'
+fi
+if ! command -v fd >/dev/null 2>&1 && command -v fdfind >/dev/null 2>&1; then
+    alias fd='fdfind'
+fi
+if [[ -n "$_monorose_banner" ]]; then
+    alias ff="$_monorose_banner"
+fi
+if command -v duf >/dev/null 2>&1; then
+    alias df='duf --hide special'
+fi
 alias gs='git status -sb'
 alias gd='git diff'
 alias gl='git log --oneline -n 10'
@@ -95,9 +154,14 @@ if command -v zoxide >/dev/null 2>&1; then
     eval "$(zoxide init zsh)"
 fi
 
-# Fuzzy history & file search (fzf Ctrl+R / Ctrl+T)
-if command -v fzf >/dev/null 2>&1; then
-    source <(fzf --zsh) 2>/dev/null || true
+# Fuzzy history & file search (fzf >= 0.48 --zsh + Debian/Ubuntu 0.44 fallback)
+if [[ -o zle ]] && command -v fzf >/dev/null 2>&1; then
+    if fzf --zsh >/dev/null 2>&1; then
+        source <(fzf --zsh)
+    else
+        [[ -r /usr/share/doc/fzf/examples/key-bindings.zsh ]] && source /usr/share/doc/fzf/examples/key-bindings.zsh
+        [[ -r /usr/share/doc/fzf/examples/completion.zsh ]] && source /usr/share/doc/fzf/examples/completion.zsh
+    fi
 fi
 
 # Starship prompt
@@ -105,17 +169,35 @@ if command -v starship >/dev/null 2>&1; then
     eval "$(starship init zsh)"
 fi
 
-# Plugins from Debian APT (syntax-highlighting MUST stay last)
-if [[ -r /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh ]]; then
-    ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=#5e5b55'
-    source /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh
-fi
-if [[ -r /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]]; then
-    source /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
-fi
+# Plugins across macOS (Homebrew), Arch, and Debian/Ubuntu (syntax-highlighting MUST stay last)
+for _mr_plugin in \
+    /opt/homebrew/share/zsh-autosuggestions/zsh-autosuggestions.zsh \
+    /usr/local/share/zsh-autosuggestions/zsh-autosuggestions.zsh \
+    /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh \
+    /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh; do
+    if [[ -r "$_mr_plugin" ]]; then
+        ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=#5e5b55'
+        source "$_mr_plugin"
+        break
+    fi
+done
 
-# Minimal banner once on fresh login shell
-if [[ -o login && -t 1 && -z "${MONOROSE_BANNER_SHOWN:-}" && -x /usr/local/bin/monorose-banner ]]; then
-    export MONOROSE_BANNER_SHOWN=1
-    /usr/local/bin/monorose-banner
+for _mr_plugin in \
+    /opt/homebrew/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh \
+    /usr/local/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh \
+    /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh \
+    /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh; do
+    if [[ -r "$_mr_plugin" ]]; then
+        source "$_mr_plugin"
+        break
+    fi
+done
+unset _mr_plugin
+
+# Minimal banner once on fresh SSH login shell (or when MONOROSE_BANNER=always)
+if [[ -t 1 && -z "${MONOROSE_BANNER_SHOWN:-}" && "${MONOROSE_BANNER:-auto}" != "never" && -n "$_monorose_banner" ]]; then
+    if [[ "${MONOROSE_BANNER:-auto}" == "always" || ( -o login && -n "${SSH_CONNECTION:-}" ) ]]; then
+        export MONOROSE_BANNER_SHOWN=1
+        "$_monorose_banner"
+    fi
 fi

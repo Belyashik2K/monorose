@@ -1,38 +1,511 @@
-#!/bin/bash
+#!/usr/bin/env bash
 set -euo pipefail
 
-A="\033[38;2;245;132;154m"
-AB="\033[1;38;2;245;132;154m"
-INK="\033[38;2;242;242;238m"
-INKB="\033[1;38;2;242;242;238m"
-MUTED="\033[38;2;168;168;162m"
-FAINT="\033[38;2;122;122;115m"
-RULE="\033[38;2;71;69;63m"
-R="\033[0m"
+# monorose-banner · Cross-platform (macOS & Linux) compact status banner
+# Compatible with Bash 3.2+ (default /bin/bash on macOS) and GNU Bash 5+.
 
-badge="${MONOROSE_MARK:-}"
-if [[ -z "$badge" && -r /etc/monorose-mark ]]; then
-    badge=$(cat /etc/monorose-mark)
+A=$'\033[38;2;245;132;154m'
+AB=$'\033[1;38;2;245;132;154m'
+INK=$'\033[38;2;242;242;238m'
+INKB=$'\033[1;38;2;242;242;238m'
+MUTED=$'\033[38;2;168;168;162m'
+FAINT=$'\033[38;2;122;122;115m'
+RULE=$'\033[38;2;71;69;63m'
+ERR=$'\033[1;38;2;255;107;107m'
+R=$'\033[0m'
+
+OS_UNAME="$(uname -s 2>/dev/null || echo Unknown)"
+
+trim_str() {
+    local s="$1"
+    s="${s#"${s%%[![:space:]]*}"}"
+    s="${s%"${s##*[![:space:]]}"}"
+    printf '%s' "$s"
+}
+
+read_mark_file() {
+    local file="$1" val=""
+    [[ -r "$file" ]] || return 1
+    IFS= read -r val < "$file" || true
+    val="$(trim_str "$val")"
+    [[ -n "$val" ]] || return 1
+    printf '%s' "$val"
+}
+
+read_os_release_field() {
+    local key="$1" line="" val=""
+    [[ -r /etc/os-release ]] || return 1
+    while IFS= read -r line; do
+        case "$line" in
+            "${key}="*)
+                val="${line#"${key}="}"
+                val="${val#\"}"
+                val="${val%\"}"
+                val="${val#\'}"
+                val="${val%\'}"
+                printf '%s' "$val"
+                return 0
+                ;;
+        esac
+    done < /etc/os-release
+    return 1
+}
+
+detect_os_icon() {
+    local os_id=""
+    case "$OS_UNAME" in
+        Darwin)  printf '%s' '󰀵'; return ;;
+        FreeBSD) printf '%s' '󰣠'; return ;;
+        OpenBSD) printf '%s' ''; return ;;
+        Linux)
+            os_id="$(read_os_release_field ID || true)"
+            os_id="$(printf '%s' "$os_id" | tr '[:upper:]' '[:lower:]')"
+            case "$os_id" in
+                debian)          printf '%s' '󰣚' ;;
+                ubuntu)          printf '%s' '󰕈' ;;
+                arch|archarm)    printf '%s' '󰣇' ;;
+                artix)           printf '%s' '󰣇' ;;
+                endeavouros)     printf '%s' '' ;;
+                manjaro)         printf '%s' '' ;;
+                fedora)          printf '%s' '󰣛' ;;
+                alpine)          printf '%s' '' ;;
+                nixos)           printf '%s' '󱄅' ;;
+                centos)          printf '%s' '' ;;
+                rocky)           printf '%s' '' ;;
+                almalinux)       printf '%s' '' ;;
+                rhel|redhat)     printf '%s' '󱄛' ;;
+                opensuse*|suse*) printf '%s' '' ;;
+                linuxmint|mint)  printf '%s' '󰣭' ;;
+                pop)             printf '%s' '' ;;
+                kali)            printf '%s' '󰠚' ;;
+                gentoo)          printf '%s' '󰣨' ;;
+                void)            printf '%s' '' ;;
+                raspbian)        printf '%s' '󰐿' ;;
+                *)               printf '%s' '󱌧' ;;
+            esac
+            return
+            ;;
+        *)
+            printf '%s' '󱌧'
+            return
+            ;;
+    esac
+}
+
+detect_badge() {
+    local val=""
+    if [[ -n "${MONOROSE_MARK:-}" ]]; then
+        val="$(trim_str "$MONOROSE_MARK")"
+        if [[ -n "$val" ]]; then
+            printf '%s' "$val"
+            return
+        fi
+    fi
+    if val="$(read_mark_file "${XDG_CONFIG_HOME:-$HOME/.config}/monorose/mark")"; then
+        printf '%s' "$val"
+        return
+    fi
+    if val="$(read_mark_file /etc/monorose-mark)"; then
+        printf '%s' "$val"
+        return
+    fi
+    detect_os_icon
+}
+
+if [[ "${1:-}" == "--badge" ]]; then
+    detect_badge
+    exit 0
 fi
-badge="${badge:-mr}"
 
-os_name="linux"
-if [[ -r /etc/os-release ]]; then
-    # shellcheck disable=SC1091
-    . /etc/os-release
-    os_name="${ID:-linux} ${VERSION_ID:-}"
-fi
-arch=$(dpkg --print-architecture 2>/dev/null || uname -m)
-kernel=$(uname -r)
-mem=$(awk '/MemTotal/{t=$2} /MemAvailable/{a=$2} END{printf "%.0f MiB / %.1f GiB", (t-a)/1024, t/1048576}' /proc/meminfo 2>/dev/null || echo "n/a")
-ip_addr=$(hostname -I 2>/dev/null | awk '{print $1}')
-ip_addr="${ip_addr:-127.0.0.1}"
+ARCH="$(dpkg --print-architecture 2>/dev/null || uname -m 2>/dev/null || echo unknown)"
+KERNEL="$(uname -r 2>/dev/null || echo unknown)"
+HOST_NAME="$(hostname -s 2>/dev/null || hostname 2>/dev/null || echo localhost)"
 
-inner_len=$(( ${#badge} + 2 ))
-border=$(printf '─%.0s' $(seq 1 "$inner_len"))
+detect_os_label() {
+    case "$OS_UNAME" in
+        Darwin)
+            local ver=""
+            ver="$(sw_vers -productVersion 2>/dev/null || true)"
+            printf 'macOS%s' "${ver:+ $ver}"
+            ;;
+        Linux)
+            local id="" ver=""
+            id="$(read_os_release_field ID || echo linux)"
+            ver="$(read_os_release_field VERSION_ID || true)"
+            printf '%s%s' "$id" "${ver:+ $ver}"
+            ;;
+        *)
+            printf '%s' "$OS_UNAME"
+            ;;
+    esac
+}
+
+format_uptime_seconds() {
+    awk -v s="$1" 'BEGIN {
+        if (s < 60) { printf "<1m"; exit }
+        d = int(s / 86400); s %= 86400
+        h = int(s / 3600);  s %= 3600
+        m = int(s / 60)
+        if (d > 0)      printf "%dd %dh", d, h
+        else if (h > 0) printf "%dh %dm", h, m
+        else            printf "%dm", m
+    }'
+}
+
+detect_uptime() {
+    local secs=""
+    if [[ "$OS_UNAME" == "Linux" && -r /proc/uptime ]]; then
+        secs="$(awk '{printf "%d", $1}' /proc/uptime 2>/dev/null || true)"
+    elif [[ "$OS_UNAME" == "Darwin" ]]; then
+        local boot="" now=""
+        boot="$(sysctl -n kern.boottime 2>/dev/null | awk '{gsub(/[^0-9]/,"",$4); print $4}' || true)"
+        now="$(date +%s 2>/dev/null || true)"
+        if [[ -n "$boot" && -n "$now" && "$now" -ge "$boot" ]]; then
+            secs=$(( now - boot ))
+        fi
+    fi
+    if [[ -n "$secs" ]]; then
+        format_uptime_seconds "$secs"
+    else
+        printf 'n/a'
+    fi
+}
+
+detect_load() {
+    if [[ "$OS_UNAME" == "Linux" && -r /proc/loadavg ]]; then
+        awk '{printf "%s %s %s", $1, $2, $3}' /proc/loadavg 2>/dev/null || printf 'n/a'
+    elif [[ "$OS_UNAME" == "Darwin" ]]; then
+        sysctl -n vm.loadavg 2>/dev/null | awk '{gsub(/[{}]/,""); printf "%s %s %s", $1, $2, $3}' || printf 'n/a'
+    else
+        printf 'n/a'
+    fi
+}
+
+detect_cpu_temp() {
+    if [[ "$OS_UNAME" == "Linux" && -r /sys/class/thermal/thermal_zone0/temp ]]; then
+        awk '{if ($1 > 1000) printf "%.0f°C", $1/1000}' /sys/class/thermal/thermal_zone0/temp 2>/dev/null || true
+    fi
+}
+
+# Sets global vars: MEM_TEXT, MEM_PCT, SWAP_TEXT
+detect_memory() {
+    MEM_TEXT="n/a"
+    MEM_PCT=0
+    SWAP_TEXT=""
+    if [[ "$OS_UNAME" == "Linux" && -r /proc/meminfo ]]; then
+        local out=""
+        out="$(awk '
+            function fmt_kib(k) {
+                if (k >= 1048064) return sprintf("%.1f GiB", k / 1048576)
+                return sprintf("%.0f MiB", k / 1024)
+            }
+            /^MemTotal:/     { mt = $2 }
+            /^MemAvailable:/ { ma = $2 }
+            /^MemFree:/      { mf = $2 }
+            /^SwapTotal:/    { st = $2 }
+            /^SwapFree:/     { sf = $2 }
+            END {
+                if (mt <= 0) { print "n/a|0|"; exit }
+                avail = (ma > 0) ? ma : mf
+                used = mt - avail
+                if (used < 0) used = 0
+                pct = int((used * 100) / mt + 0.5)
+                sw = ""
+                if (st > 0) {
+                    su = st - sf
+                    if (su < 0) su = 0
+                    if (su > 0) sw = fmt_kib(su) " / " fmt_kib(st)
+                    else        sw = "0 MiB"
+                }
+                printf "%s / %s|%d|%s\n", fmt_kib(used), fmt_kib(mt), pct, sw
+            }
+        ' /proc/meminfo 2>/dev/null || true)"
+        if [[ -n "$out" ]]; then
+            IFS='|' read -r MEM_TEXT MEM_PCT SWAP_TEXT <<< "$out"
+        fi
+    elif [[ "$OS_UNAME" == "Darwin" ]]; then
+        local total_bytes="" out=""
+        total_bytes="$(sysctl -n hw.memsize 2>/dev/null || true)"
+        if [[ -n "$total_bytes" ]]; then
+            out="$(vm_stat 2>/dev/null | awk -v tb="$total_bytes" '
+                function fmt_bytes(b) {
+                    if (b >= 1073741824) return sprintf("%.1f GiB", b / 1073741824)
+                    return sprintf("%.0f MiB", b / 1048576)
+                }
+                /page size of/ {
+                    for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+$/) { ps = $i; break }
+                }
+                /^Pages active:/                { gsub(/\./, "", $NF); active = $NF }
+                /^Pages wired down:/            { gsub(/\./, "", $NF); wired = $NF }
+                /^Pages occupied by compressor:/{ gsub(/\./, "", $NF); comp = $NF }
+                END {
+                    if (ps <= 0) ps = 4096
+                    used = (active + wired + comp) * ps
+                    if (used > tb) used = tb
+                    pct = int((used * 100) / tb + 0.5)
+                    printf "%s / %s|%d\n", fmt_bytes(used), fmt_bytes(tb), pct
+                }
+            ' || true)"
+            if [[ -n "$out" ]]; then
+                IFS='|' read -r MEM_TEXT MEM_PCT <<< "$out"
+            fi
+        fi
+        local swap_raw=""
+        swap_raw="$(sysctl -n vm.swapusage 2>/dev/null || true)"
+        if [[ -n "$swap_raw" ]]; then
+            SWAP_TEXT="$(printf '%s\n' "$swap_raw" | awk '
+                function fmt_m(m) {
+                    if (m >= 1024) return sprintf("%.1f GiB", m / 1024)
+                    return sprintf("%.0f MiB", m)
+                }
+                {
+                    for (i = 1; i <= NF; i++) {
+                        if ($i == "total") { t = $(i+2); gsub(/[^0-9.]/, "", t) }
+                        if ($i == "used")  { u = $(i+2); gsub(/[^0-9.]/, "", u) }
+                    }
+                    if (t + 0 > 0) {
+                        if (u + 0 > 0) printf "%s / %s", fmt_m(u + 0), fmt_m(t + 0)
+                        else           printf "0 MiB"
+                    }
+                }
+            ' || true)"
+        fi
+    fi
+}
+
+# Sets global vars: DISK_TEXT, DISK_PCT
+detect_disk() {
+    DISK_TEXT="n/a"
+    DISK_PCT=0
+    local target="/"
+    if [[ "$OS_UNAME" == "Darwin" && -d /System/Volumes/Data ]]; then
+        target="/System/Volumes/Data"
+    fi
+    local out="" is_mac=0
+    [[ "$OS_UNAME" == "Darwin" ]] && is_mac=1
+    out="$(df -kP "$target" 2>/dev/null | awk -v is_mac="$is_mac" '
+        function fmt_kib(k) {
+            if (k >= 1073217536) return sprintf("%.1f TiB", k / 1073741824)
+            if (k >= 1048064)    return sprintf("%.1f GiB", k / 1048576)
+            return sprintf("%.0f MiB", k / 1024)
+        }
+        NR == 2 {
+            total = $2 + 0
+            used = (is_mac == 1) ? ($2 - $4) : ($3 + 0)
+            if (used < 0) used = 0
+            pct = $5
+            gsub(/%/, "", pct)
+            if (is_mac == 1 && total > 0) pct = int((used * 100) / total + 0.5)
+            printf "%s / %s|%d\n", fmt_kib(used), fmt_kib(total), pct + 0
+        }
+    ' || true)"
+    if [[ -n "$out" ]]; then
+        IFS='|' read -r DISK_TEXT DISK_PCT <<< "$out"
+    fi
+}
+
+detect_ip() {
+    local ip=""
+    if [[ "$OS_UNAME" == "Linux" ]]; then
+        if command -v ip >/dev/null 2>&1; then
+            ip="$(ip -o -4 addr show scope global 2>/dev/null | awk '{split($4,a,"/"); print a[1]; exit}' || true)"
+        fi
+        if [[ -z "$ip" ]]; then
+            ip="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
+        fi
+    elif [[ "$OS_UNAME" == "Darwin" ]]; then
+        local iface=""
+        iface="$(route -n get default 2>/dev/null | awk '/interface:/{print $2; exit}' || true)"
+        if [[ -n "$iface" ]]; then
+            ip="$(ipconfig getifaddr "$iface" 2>/dev/null || true)"
+        fi
+        if [[ -z "$ip" ]]; then
+            for iface in en0 en1 en2; do
+                ip="$(ipconfig getifaddr "$iface" 2>/dev/null || true)"
+                [[ -n "$ip" ]] && break
+            done
+        fi
+    fi
+    printf '%s' "${ip:-127.0.0.1}"
+}
+
+detect_ssh_sessions() {
+    who 2>/dev/null | awk '
+        /\([^)]*\)/ {
+            # Exclude local X11 displays like (:0) or (console)
+            if ($0 !~ /\(:[0-9.]+\)/ && $0 !~ /\(console\)/) c++
+        }
+        END { print c + 0 }
+    ' || echo 0
+}
+
+detect_last_login() {
+    command -v last >/dev/null 2>&1 || return 0
+    local user_name="${USER:-$(id -un 2>/dev/null || true)}"
+    [[ -n "$user_name" ]] || return 0
+
+    local raw=""
+    if [[ "$OS_UNAME" == "Darwin" ]]; then
+        raw="$(last -5 "$user_name" 2>/dev/null || true)"
+    else
+        raw="$(last -n 5 -i "$user_name" 2>/dev/null || last -n 5 "$user_name" 2>/dev/null || true)"
+    fi
+    [[ -n "$raw" ]] || return 0
+
+    printf '%s\n' "$raw" | awk -v u="$user_name" '
+        $1 == u {
+            if ($0 ~ /still logged in/) {
+                seen_current = 1
+                next
+            }
+            # Skip first non-current entry only if there was no "still logged in" marker and we have >1
+            entries[++n] = $0
+        }
+        END {
+            if (n == 0) exit
+            line = entries[1]
+            # Typical Linux (last -i):  demo pts/0 192.168.1.15 Fri Dec 25 10:42 - 10:50 (00:08)
+            # Typical macOS (last):     user ttys001              Fri Dec 25 10:42 - 10:50 (00:08)
+            # Typical macOS SSH (last): user ttys001 192.168.1.15 Fri Dec 25 10:42 - 10:50 (00:08)
+            split(line, f, /[[:space:]]+/)
+            # Find weekday token (Mon..Sun) to separate host/tty from timestamp
+            wd = 0
+            for (i = 3; i <= length(f); i++) {
+                if (f[i] ~ /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/) { wd = i; break }
+            }
+            if (wd == 0) exit
+            ts = f[wd+2] " " f[wd+1] " " f[wd+3]
+            if (wd >= 4 && f[3] != "" && f[3] != "0.0.0.0" && f[3] != ":0") {
+                printf "%s from %s", ts, f[3]
+            } else {
+                printf "%s on %s", ts, f[2]
+            }
+        }
+    ' || true
+}
+
+detect_docker() {
+    command -v docker >/dev/null 2>&1 || return 0
+    if [[ -z "${DOCKER_HOST:-}" \
+       && ! -S /var/run/docker.sock \
+       && ! -S "${HOME}/.orbstack/run/docker.sock" \
+       && ! -S "${HOME}/.docker/run/docker.sock" ]]; then
+        return 0
+    fi
+
+    local states=""
+    if command -v timeout >/dev/null 2>&1; then
+        states="$(timeout 1 docker ps -a --format '{{.State}}' 2>/dev/null || true)"
+    else
+        states="$(docker ps -a --format '{{.State}}' 2>/dev/null || true)"
+    fi
+    [[ -n "$states" ]] || return 0
+
+    printf '%s\n' "$states" | awk '
+        $1 == "running" { r++; next }
+        NF              { s++ }
+        END {
+            if (r + s == 0) exit
+            if (s > 0) printf "%d running|%d stopped", r + 0, s + 0
+            else       printf "%d running|", r + 0
+        }
+    ' || true
+}
+
+detect_alerts() {
+    local alerts=""
+    if [[ -f /var/run/reboot-required ]]; then
+        alerts="reboot required"
+    fi
+    if [[ "$OS_UNAME" == "Linux" && -d /run/systemd/system ]] && command -v systemctl >/dev/null 2>&1; then
+        local failed=0
+        failed="$(systemctl --failed --no-legend --no-pager 2>/dev/null | awk 'NF{c++} END{print c+0}' || echo 0)"
+        if [[ "$failed" -gt 0 ]]; then
+            local unit_word="unit"
+            [[ "$failed" -gt 1 ]] && unit_word="units"
+            alerts="${alerts:+${alerts} · }${failed} failed ${unit_word}"
+        fi
+    fi
+    if [[ -r /var/lib/update-notifier/updates-available ]]; then
+        local sec=0
+        sec="$(awk '/security updates/{for(i=1;i<=NF;i++) if($i~/^[0-9]+$/){print $i; exit}}' /var/lib/update-notifier/updates-available 2>/dev/null || echo 0)"
+        if [[ -n "$sec" && "$sec" -gt 0 ]]; then
+            alerts="${alerts:+${alerts} · }${sec} security updates"
+        fi
+    fi
+    printf '%s' "$alerts"
+}
+
+badge="$(detect_badge)"
+os_label="$(detect_os_label)"
+up_str="$(detect_uptime)"
+load_str="$(detect_load)"
+cpu_temp="$(detect_cpu_temp)"
+detect_memory
+detect_disk
+ip_addr="$(detect_ip)"
+ssh_cnt="$(detect_ssh_sessions)"
+last_str="$(detect_last_login)"
+docker_raw="$(detect_docker)"
+alerts_str="$(detect_alerts)"
+
+mem_pct_color="$MUTED"
+[[ "$MEM_PCT" -ge 90 ]] && mem_pct_color="$ERR"
+
+disk_pct_color="$MUTED"
+[[ "$DISK_PCT" -ge 85 ]] && disk_pct_color="$ERR"
 
 printf '\n'
-printf "  ${A}┌%s┐${R}   ${INKB}%s${R} ${RULE}·${R} ${MUTED}%s %s${R}\n" "$border" "$(hostname)" "$os_name" "$arch"
-printf "  ${A}│${R} ${AB}%s${R} ${A}│${R}   ${FAINT}kernel${R}   ${INK}%s${R}\n" "$badge" "$kernel"
-printf "  ${A}└%s┘${R}   ${FAINT}memory${R}   ${INK}%s${R}   ${FAINT}ip${R} ${INK}%s${R}\n" "$border" "$mem" "$ip_addr"
+printf "  ${A}│${R} ${AB}%s${R}  ${INKB}%s${R} ${RULE}·${R} ${MUTED}%s %s${R}\n" \
+    "$badge" "$HOST_NAME" "$os_label" "$ARCH"
+
+if [[ -n "$cpu_temp" ]]; then
+    printf "  ${A}│${R} ${FAINT}%-7s${R} ${INK}kernel %s${R} ${RULE}·${R} ${INK}up %s${R} ${RULE}·${R} ${INK}load %s${R} ${RULE}·${R} ${MUTED}%s${R}\n" \
+        "system" "$KERNEL" "$up_str" "$load_str" "$cpu_temp"
+else
+    printf "  ${A}│${R} ${FAINT}%-7s${R} ${INK}kernel %s${R} ${RULE}·${R} ${INK}up %s${R} ${RULE}·${R} ${INK}load %s${R}\n" \
+        "system" "$KERNEL" "$up_str" "$load_str"
+fi
+
+if [[ -n "$SWAP_TEXT" ]]; then
+    printf "  ${A}│${R} ${FAINT}%-7s${R} ${INK}%s${R} ${mem_pct_color}(%s%%)${R} ${RULE}·${R} ${FAINT}swap${R} ${MUTED}%s${R}\n" \
+        "memory" "$MEM_TEXT" "$MEM_PCT" "$SWAP_TEXT"
+else
+    printf "  ${A}│${R} ${FAINT}%-7s${R} ${INK}%s${R} ${mem_pct_color}(%s%%)${R}\n" \
+        "memory" "$MEM_TEXT" "$MEM_PCT"
+fi
+
+printf "  ${A}│${R} ${FAINT}%-7s${R} ${INK}%s${R} ${disk_pct_color}(%s%%)${R}\n" \
+    "disk /" "$DISK_TEXT" "$DISK_PCT"
+
+if [[ "$ssh_cnt" -gt 0 ]]; then
+    printf "  ${A}│${R} ${FAINT}%-7s${R} ${INK}%s${R} ${RULE}·${R} ${MUTED}%s ssh${R}\n" \
+        "net" "$ip_addr" "$ssh_cnt"
+else
+    printf "  ${A}│${R} ${FAINT}%-7s${R} ${INK}%s${R}\n" \
+        "net" "$ip_addr"
+fi
+
+if [[ -n "$last_str" ]]; then
+    printf "  ${A}│${R} ${FAINT}%-7s${R} ${MUTED}%s${R}\n" \
+        "last" "$last_str"
+fi
+
+if [[ -n "$docker_raw" ]]; then
+    docker_run=""
+    docker_stop=""
+    IFS='|' read -r docker_run docker_stop <<< "$docker_raw"
+    if [[ -n "$docker_stop" ]]; then
+        printf "  ${A}│${R} ${FAINT}%-7s${R} ${INK}%s${R} ${RULE}·${R} ${MUTED}%s${R}\n" \
+            "docker" "$docker_run" "$docker_stop"
+    else
+        printf "  ${A}│${R} ${FAINT}%-7s${R} ${INK}%s${R}\n" \
+            "docker" "$docker_run"
+    fi
+fi
+
+if [[ -n "$alerts_str" ]]; then
+    printf "  ${A}│${R} ${FAINT}%-7s${R} ${ERR}%s${R}\n" \
+        "alerts" "$alerts_str"
+fi
 printf '\n'

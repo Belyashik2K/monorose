@@ -3,7 +3,7 @@
 
 format = """
 [╭─](#3a3a37) \
-${env_var.MONOROSE_MARK}\
+${env_var.MONOROSE_BADGE}\
 $username\
 $hostname\
 [ · ](#47453f)\
@@ -21,7 +21,7 @@ $line_break\
 [fill]
 symbol = " "
 
-[env_var.MONOROSE_MARK]
+[env_var.MONOROSE_BADGE]
 style = "bold #f5849a"
 format = "[$env_value]($style) "
 
