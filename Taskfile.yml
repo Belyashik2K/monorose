@@ -6,6 +6,26 @@ vars:
     sh: 'if [ "$(uname -m)" = "arm64" ] || [ "$(uname -m)" = "aarch64" ]; then echo menci/archlinuxarm:latest; else echo archlinux:latest; fi'
 
 tasks:
+  install:
+    desc: Install monorose for the current user (packages + configs)
+    cmds:
+      - ./install.sh --user
+
+  install:system:
+    desc: Install monorose system-wide on Linux (packages + configs)
+    cmds:
+      - sudo ./install.sh --system
+
+  update:
+    desc: Re-apply local user configs without touching packages
+    cmds:
+      - ./install.sh --user --offline
+
+  update:system:
+    desc: Re-apply system-wide Linux configs without touching packages
+    cmds:
+      - sudo ./install.sh --system --offline
+
   demo:debian:
     desc: Open interactive Debian 13 demo shell
     interactive: true

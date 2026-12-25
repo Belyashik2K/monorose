@@ -363,7 +363,7 @@ install_packages_macos() {
         zsh-autosuggestions zsh-syntax-highlighting
     )
     log "Installing packages via Homebrew..."
-    run_cmd "$brew_bin" install "${pkgs[@]}"
+    run_cmd env NONINTERACTIVE=1 HOMEBREW_ASK=0 "$brew_bin" install "${pkgs[@]}"
 }
 
 install_packages_apt() {
