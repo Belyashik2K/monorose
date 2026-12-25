@@ -454,11 +454,14 @@ make_bar() {
 
 detect_term_cols() {
     local cols="${COLUMNS:-}"
-    if [[ -z "$cols" && -t 1 ]] && command -v tput >/dev/null 2>&1; then
+    if [[ ! "$cols" =~ ^[0-9]+$ && -t 1 ]] && command -v stty >/dev/null 2>&1; then
+        cols="$(stty size 2>/dev/null | awk '{print $2}' || true)"
+    fi
+    if [[ ! "$cols" =~ ^[0-9]+$ && -t 1 ]] && command -v tput >/dev/null 2>&1; then
         cols="$(tput cols 2>/dev/null || true)"
     fi
     if [[ ! "$cols" =~ ^[0-9]+$ ]]; then
-        cols=80
+        cols=120
     fi
     printf '%s' "$cols"
 }
@@ -466,6 +469,7 @@ detect_term_cols() {
 c3=$'\033[38;2;198;92;118m'
 c4=$'\033[38;2;233;138;156m'
 c5=$'\033[38;2;255;182;191m'
+# shellcheck disable=SC2034
 c6=$'\033[38;2;255;224;215m'
 cb=$'\033[38;2;80;101;75m'
 cc=$'\033[38;2;121;136;98m'
@@ -549,7 +553,7 @@ fi
 
 term_cols="$(detect_term_cols)"
 printf '\n'
-if [[ "$term_cols" -lt 78 ]]; then
+if [[ "$term_cols" -lt 100 ]]; then
     for line in "${INFO_ROWS[@]}"; do
         printf "  ${A}│${R} %s\n" "$line"
     done

@@ -64,6 +64,7 @@ run_local_user_tests() {
     HOME="$tmp_home" XDG_CONFIG_HOME="" bash "${REPO_ROOT}/install.sh" --user --offline --mark local-dev >/dev/null
     bak_after="$(ls -1 "${tmp_home}"/.*.monorose.bak.* | wc -l | tr -d ' ')"
     hook_cnt="$(grep -Fc '# >>> monorose >>>' "${tmp_home}/.zshrc")"
+    # shellcheck disable=SC2088
     inc_cnt="$(grep -Fc '~/.config/monorose/gitconfig' "${tmp_home}/.gitconfig")"
     assert_eq "$bak_after" "$bak_before" "no extra backups on rerun"
     assert_eq "$hook_cnt" "1" "single monorose hook in .zshrc"

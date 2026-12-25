@@ -363,7 +363,7 @@ install_packages_macos() {
         zsh-autosuggestions zsh-syntax-highlighting
     )
     log "Installing packages via Homebrew..."
-    run_cmd env NONINTERACTIVE=1 HOMEBREW_ASK=0 "$brew_bin" install "${pkgs[@]}"
+    run_cmd env -u HOMEBREW_ASK NONINTERACTIVE=1 "$brew_bin" install "${pkgs[@]}"
 }
 
 install_packages_apt() {
@@ -480,6 +480,7 @@ install_configs_user() {
     local gitconfig_file="${HOME}/.gitconfig"
     local include_path="${conf_dir}/gitconfig"
     if [[ -z "${XDG_CONFIG_HOME:-}" ]]; then
+        # shellcheck disable=SC2088
         include_path="~/.config/monorose/gitconfig"
     fi
 
